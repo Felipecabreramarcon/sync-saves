@@ -228,7 +228,12 @@ export function sortAndDedupActivities(items: SyncActivity[]): SyncActivity[] {
   for (const item of items) {
     byId.set(item.id, item)
   }
-  return [...byId.values()].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+  return [...byId.values()].sort((a, b) => {
+    // Optimization: Compare strings directly for ISO dates to avoid Date allocation overhead
+    if (a.created_at > b.created_at) return -1
+    if (a.created_at < b.created_at) return 1
+    return 0
+  })
 }
 
 export function filterUserVisibleActivities(items: SyncActivity[]): SyncActivity[] {
