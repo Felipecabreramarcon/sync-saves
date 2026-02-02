@@ -293,10 +293,12 @@ export const Timeline = memo(function Timeline({ activities }: TimelineProps) {
     const grouped: Record<string, SyncActivity[]> = {};
 
     // Sort all activities by date desc first
-    const sorted = [...activities].sort(
-      (a, b) =>
-        new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
-    );
+    // Optimization: Compare strings directly for ISO dates to avoid Date allocation overhead
+    const sorted = [...activities].sort((a, b) => {
+      if (a.created_at > b.created_at) return -1;
+      if (a.created_at < b.created_at) return 1;
+      return 0;
+    });
 
     sorted.forEach((activity) => {
       const date = new Date(activity.created_at);
