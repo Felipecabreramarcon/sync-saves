@@ -14,41 +14,44 @@ import {
   Download,
   Upload,
 } from 'lucide-react';
+import { memo, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 export default function RecentActivity() {
   const navigate = useNavigate();
-  const { activities } = useGamesStore();
+  // Optimization: Select only 'activities' to avoid re-renders on unrelated store updates
+  const activities = useGamesStore((state) => state.activities);
 
-  const processedActivities = dedupeConsecutiveActivities(
-    filterUserVisibleActivities(activities)
-      .slice()
-      .sort(
-        (a, b) =>
-          new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-      )
-  ).slice(0, 10);
+  // Optimization: Memoize expensive filtering, sorting, and grouping
+  const groups = useMemo(() => {
+    const processedActivities = dedupeConsecutiveActivities(
+      filterUserVisibleActivities(activities)
+        .slice()
+        // Optimization: Use string comparison for ISO dates to avoid Date allocation
+        .sort((a, b) => (b.created_at > a.created_at ? 1 : -1))
+    ).slice(0, 10);
 
-  // Group by date
-  const groupedActivities = processedActivities.reduce((groups, activity) => {
-    const date = new Date(activity.created_at);
-    let key = format(date, 'yyyy-MM-dd');
+    // Group by date
+    const groupedActivities = processedActivities.reduce((groups, activity) => {
+      const date = new Date(activity.created_at);
+      let key = format(date, 'yyyy-MM-dd');
 
-    if (isToday(date)) key = 'Today';
-    else if (isYesterday(date)) key = 'Yesterday';
-    else key = format(date, 'MMMM d, yyyy');
+      if (isToday(date)) key = 'Today';
+      else if (isYesterday(date)) key = 'Yesterday';
+      else key = format(date, 'MMMM d, yyyy');
 
-    if (!groups[key]) groups[key] = [];
-    groups[key].push(activity);
-    return groups;
-  }, {} as Record<string, SyncActivity[]>);
+      if (!groups[key]) groups[key] = [];
+      groups[key].push(activity);
+      return groups;
+    }, {} as Record<string, SyncActivity[]>);
 
-  const groups = Object.entries(groupedActivities).map(([date, items]) => ({
-    date,
-    items,
-  }));
+    return Object.entries(groupedActivities).map(([date, items]) => ({
+      date,
+      items,
+    }));
+  }, [activities]);
 
-  if (processedActivities.length === 0) {
+  if (groups.length === 0) {
     return (
       <Card className='p-8 bg-white/5 border-dashed border-white/10 flex flex-col items-center justify-center text-center space-y-3 backdrop-blur-sm shadow-none'>
         <div className='w-12 h-12 rounded-full bg-white/5 flex items-center justify-center'>
@@ -131,7 +134,8 @@ export default function RecentActivity() {
   );
 }
 
-function ActivityCard({ activity }: { activity: SyncActivity }) {
+// Optimization: Memoize list item to prevent re-renders
+const ActivityCard = memo(function ActivityCard({ activity }: { activity: SyncActivity }) {
   const isUpload = activity.action === 'upload';
   const isSuccess = activity.status === 'success';
 
@@ -221,4 +225,4 @@ function ActivityCard({ activity }: { activity: SyncActivity }) {
       </div>
     </div>
   );
-}
+});
