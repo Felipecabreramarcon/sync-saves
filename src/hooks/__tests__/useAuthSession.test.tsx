@@ -54,6 +54,7 @@ describe('useAuthSession', () => {
   });
 
   afterEach(() => {
+    // @ts-expect-error - JSDOM/TS mismatch
     window.location = originalLocation;
   });
 

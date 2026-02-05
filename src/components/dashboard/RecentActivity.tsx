@@ -14,39 +14,41 @@ import {
   Download,
   Upload,
 } from 'lucide-react';
+import { memo, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 export default function RecentActivity() {
   const navigate = useNavigate();
-  const { activities } = useGamesStore();
+  const activities = useGamesStore((state) => state.activities);
 
-  const processedActivities = dedupeConsecutiveActivities(
-    filterUserVisibleActivities(activities)
-      .slice()
-      .sort(
-        (a, b) =>
-          new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-      )
-  ).slice(0, 10);
+  const processedActivities = useMemo(() => {
+    return dedupeConsecutiveActivities(
+      filterUserVisibleActivities(activities)
+        .slice()
+        .sort((a, b) => (b.created_at > a.created_at ? 1 : b.created_at < a.created_at ? -1 : 0))
+    ).slice(0, 10);
+  }, [activities]);
 
   // Group by date
-  const groupedActivities = processedActivities.reduce((groups, activity) => {
-    const date = new Date(activity.created_at);
-    let key = format(date, 'yyyy-MM-dd');
+  const groups = useMemo(() => {
+    const groupedActivities = processedActivities.reduce((groups, activity) => {
+      const date = new Date(activity.created_at);
+      let key = format(date, 'yyyy-MM-dd');
 
-    if (isToday(date)) key = 'Today';
-    else if (isYesterday(date)) key = 'Yesterday';
-    else key = format(date, 'MMMM d, yyyy');
+      if (isToday(date)) key = 'Today';
+      else if (isYesterday(date)) key = 'Yesterday';
+      else key = format(date, 'MMMM d, yyyy');
 
-    if (!groups[key]) groups[key] = [];
-    groups[key].push(activity);
-    return groups;
-  }, {} as Record<string, SyncActivity[]>);
+      if (!groups[key]) groups[key] = [];
+      groups[key].push(activity);
+      return groups;
+    }, {} as Record<string, SyncActivity[]>);
 
-  const groups = Object.entries(groupedActivities).map(([date, items]) => ({
-    date,
-    items,
-  }));
+    return Object.entries(groupedActivities).map(([date, items]) => ({
+      date,
+      items,
+    }));
+  }, [processedActivities]);
 
   if (processedActivities.length === 0) {
     return (
@@ -131,7 +133,11 @@ export default function RecentActivity() {
   );
 }
 
-function ActivityCard({ activity }: { activity: SyncActivity }) {
+const ActivityCard = memo(function ActivityCard({
+  activity,
+}: {
+  activity: SyncActivity;
+}) {
   const isUpload = activity.action === 'upload';
   const isSuccess = activity.status === 'success';
 
@@ -221,4 +227,4 @@ function ActivityCard({ activity }: { activity: SyncActivity }) {
       </div>
     </div>
   );
-}
+});
