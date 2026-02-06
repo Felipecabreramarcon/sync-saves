@@ -18,7 +18,8 @@ import { useNavigate } from 'react-router-dom';
 
 export default function RecentActivity() {
   const navigate = useNavigate();
-  const { activities } = useGamesStore();
+  // ⚡ Optimization: Select only 'activities' to prevent re-renders on unrelated updates (e.g. isLoading, metrics)
+  const activities = useGamesStore((state) => state.activities);
 
   const processedActivities = dedupeConsecutiveActivities(
     filterUserVisibleActivities(activities)
