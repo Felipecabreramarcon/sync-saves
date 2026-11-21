@@ -63,6 +63,9 @@ jobs:
         with:
           workspaces: src-tauri -> target
       - run: pnpm exec tauri build ${{ matrix.args }}
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VALIDATION_SUPABASE_URL || 'http://127.0.0.1:54321' }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VALIDATION_SUPABASE_ANON_KEY || 'validation-placeholder' }}
       - uses: actions/upload-artifact@v4
         with:
           name: validation-${{ matrix.platform }}

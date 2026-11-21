@@ -21,20 +21,20 @@ dependencies:
     specifier: ^2.12.5
     version: 2.12.5
   '@tauri-apps/plugin-dialog':
-    specifier: ^2.6.0
-    version: 2.6.0
+    specifier: ~2.8.4
+    version: 2.8.4
   '@tauri-apps/plugin-fs':
-    specifier: ^2.4.5
-    version: 2.4.5
+    specifier: ~2.7.1
+    version: 2.7.1
   '@tauri-apps/plugin-notification':
-    specifier: ^2.3.3
-    version: 2.3.3
+    specifier: ~2.8.1
+    version: 2.8.1
   '@tauri-apps/plugin-os':
-    specifier: ^2.3.2
-    version: 2.3.2
+    specifier: ~2.4.0
+    version: 2.4.0
   '@tauri-apps/plugin-shell':
-    specifier: ^2.3.4
-    version: 2.3.4
+    specifier: ~2.6.0
+    version: 2.6.0
   '@types/lodash-es':
     specifier: ^4.17.12
     version: 4.17.12
@@ -2906,32 +2906,32 @@ packages:
       '@tauri-apps/cli-win32-x64-msvc': 2.12.6
     dev: true
 
-  /@tauri-apps/plugin-dialog@2.6.0:
-    resolution: {integrity: sha512-q4Uq3eY87TdcYzXACiYSPhmpBA76shgmQswGkSVio4C82Sz2W4iehe9TnKYwbq7weHiL88Yw19XZm7v28+Micg==}
+  /@tauri-apps/plugin-dialog@2.8.4:
+    resolution: {integrity: sha512-+6ZOiXenOaxXwb8qCbBPdT2jX2cFPaVVHGIskrpmJLpmWj+qKRTD6X/z9x7hTdSQn7NedcoXCkWGej4a7dC4lw==}
     dependencies:
       '@tauri-apps/api': 2.12.5
     dev: false
 
-  /@tauri-apps/plugin-fs@2.4.5:
-    resolution: {integrity: sha512-dVxWWGE6VrOxC7/jlhyE+ON/Cc2REJlM35R3PJX3UvFw2XwYhLGQVAIyrehenDdKjotipjYEVc4YjOl3qq90fA==}
+  /@tauri-apps/plugin-fs@2.7.1:
+    resolution: {integrity: sha512-4TBVjpi/q8PuNzjpkAc2iBGXMTLjOrAyfTiiOL8ORaJCZJRG3tjzmQ4sqs2CMG75FvLyRkOkERfP7AyY4iBNwQ==}
     dependencies:
       '@tauri-apps/api': 2.12.5
     dev: false
 
-  /@tauri-apps/plugin-notification@2.3.3:
-    resolution: {integrity: sha512-Zw+ZH18RJb41G4NrfHgIuofJiymusqN+q8fGUIIV7vyCH+5sSn5coqRv/MWB9qETsUs97vmU045q7OyseCV3Qg==}
+  /@tauri-apps/plugin-notification@2.8.1:
+    resolution: {integrity: sha512-B+OCJv17XCFQxAhe2+fn2bHqQ1fz/hGnYHeT++yv8+q0daOH5o1ghX7MmxWgoGFp7POaNn4UMONclHeZn65mJA==}
     dependencies:
       '@tauri-apps/api': 2.12.5
     dev: false
 
-  /@tauri-apps/plugin-os@2.3.2:
-    resolution: {integrity: sha512-n+nXWeuSeF9wcEsSPmRnBEGrRgOy6jjkSU+UVCOV8YUGKb2erhDOxis7IqRXiRVHhY8XMKks00BJ0OAdkpf6+A==}
+  /@tauri-apps/plugin-os@2.4.0:
+    resolution: {integrity: sha512-XFQjntNNI3Vlqdy4WUGwiXX8DByzKVvoemAcUVkBm9NJPGmoDtII5i+vfuAzWaJfOE5cUJJLUDqXBnd4reSAIA==}
     dependencies:
       '@tauri-apps/api': 2.12.5
     dev: false
 
-  /@tauri-apps/plugin-shell@2.3.4:
-    resolution: {integrity: sha512-ktsRWf8wHLD17aZEyqE8c5x98eNAuTizR1FSX475zQ4TxaiJnhwksLygQz+AGwckJL5bfEP13nWrlTNQJUpKpA==}
+  /@tauri-apps/plugin-shell@2.6.0:
+    resolution: {integrity: sha512-z9LZGSr8jfD0FWWJ+CdD99i2FQcmJ26ebNJlYJdrlFdMLcggUS29BYrfS4hJlXO1UAI6A6r084vJUAG5734Y6w==}
     dependencies:
       '@tauri-apps/api': 2.12.5
     dev: false
