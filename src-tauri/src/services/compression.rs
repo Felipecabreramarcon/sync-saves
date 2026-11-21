@@ -1,11 +1,11 @@
 use std::fs::File;
-use std::io;
-use std::path::{Path, PathBuf};
+use std::io::{self, Cursor};
+use std::path::Path;
 use walkdir::WalkDir;
-use zip::write::FileOptions;
+use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
 
-pub fn compress_path(src_path: &Path, dst_file: &Path) -> io::Result<()> {
+pub fn compress_path(src_path: &Path) -> io::Result<Vec<u8>> {
     if !src_path.exists() {
         return Err(io::Error::new(
             io::ErrorKind::NotFound,
@@ -13,9 +13,8 @@ pub fn compress_path(src_path: &Path, dst_file: &Path) -> io::Result<()> {
         ));
     }
 
-    let file = File::create(dst_file)?;
-    let mut zip = ZipWriter::new(file);
-    let options: FileOptions<'_, ()> = FileOptions::default()
+    let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
+    let options = SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated)
         .unix_permissions(0o755);
 
@@ -26,27 +25,20 @@ pub fn compress_path(src_path: &Path, dst_file: &Path) -> io::Result<()> {
         io::copy(&mut f, &mut zip)?;
     } else {
         // Folder mode (existing logic)
-        let walk = WalkDir::new(src_path);
-        for entry in walk.into_iter().filter_map(|e| e.ok()) {
+        for entry in WalkDir::new(src_path).sort_by_file_name().min_depth(1) {
+            let entry = entry?;
             let path = entry.path();
-            let name = path.strip_prefix(Path::new(src_path)).unwrap();
+            let name = path.strip_prefix(src_path).map_err(io::Error::other)?;
 
-            if path.is_file() {
-                zip.start_file(name.to_string_lossy(), options)?;
+            if entry.file_type().is_file() {
+                zip.start_file_from_path(name, options)?;
                 let mut f = File::open(path)?;
                 io::copy(&mut f, &mut zip)?;
-            } else if !name.as_os_str().is_empty() {
-                zip.add_directory(name.to_string_lossy(), options)?;
+            } else if entry.file_type().is_dir() {
+                zip.add_directory_from_path(name, options)?;
             }
         }
     }
 
-    zip.finish()?;
-    Ok(())
-}
-
-pub fn get_temp_zip_path(game_slug: &str) -> PathBuf {
-    let mut path = std::env::temp_dir();
-    path.push(format!("{}.zip", game_slug));
-    path
+    Ok(zip.finish()?.into_inner())
 }

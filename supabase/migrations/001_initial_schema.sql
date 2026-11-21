@@ -1,19 +1,3 @@
-# Sync Saves - SQL Migration
-
-Este arquivo contém todo o SQL necessário para configurar o banco de dados no Supabase.
-
-## Instruções
-
-1. Acesse o Supabase Dashboard
-2. Vá em **SQL Editor**
-3. Crie uma nova query
-4. Cole e execute cada seção abaixo em ordem
-
----
-
-## 1. Criar Tabelas
-
-```sql
 -- =============================================
 -- TABELA: devices
 -- Dispositivos registrados do usuário
@@ -110,13 +94,7 @@ CREATE TABLE IF NOT EXISTS sync_logs (
 CREATE INDEX IF NOT EXISTS idx_sync_logs_game_id ON sync_logs(game_id);
 CREATE INDEX IF NOT EXISTS idx_sync_logs_device_id ON sync_logs(device_id);
 CREATE INDEX IF NOT EXISTS idx_sync_logs_created_at ON sync_logs(created_at);
-```
 
----
-
-## 2. Criar Functions
-
-```sql
 -- =============================================
 -- FUNCTION: update_updated_at
 -- Atualiza automaticamente o campo updated_at
@@ -188,13 +166,7 @@ BEGIN
     RETURN next_version;
 END;
 $$ LANGUAGE plpgsql;
-```
 
----
-
-## 3. Habilitar Row Level Security (RLS)
-
-```sql
 -- Habilitar RLS em todas as tabelas
 ALTER TABLE devices ENABLE ROW LEVEL SECURITY;
 ALTER TABLE games ENABLE ROW LEVEL SECURITY;
@@ -298,15 +270,7 @@ CREATE POLICY "Users can manage own sync_logs"
             AND g.user_id = auth.uid()
         )
     );
-```
 
----
-
-## 4. Configurar Storage Bucket
-
-Execute no SQL Editor:
-
-```sql
 -- Criar bucket para saves (se não existir)
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 VALUES (
@@ -353,33 +317,3 @@ USING (
     bucket_id = 'saves' AND
     auth.uid()::text = (storage.foldername(name))[1]
 );
-```
-
----
-
-## Verificação
-
-Após executar todas as queries, verifique:
-
-1. **Tabelas criadas**: Vá em Table Editor e confirme as 5 tabelas
-2. **Functions**: Vá em Database > Functions e confirme as 4 functions
-3. **RLS habilitado**: Cada tabela deve mostrar "RLS enabled"
-4. **Storage bucket**: Vá em Storage e confirme o bucket "saves"
-
----
-
-## Rollback (se necessário)
-
-```sql
--- CUIDADO: Isso irá deletar TODOS os dados!
-DROP TABLE IF EXISTS sync_logs CASCADE;
-DROP TABLE IF EXISTS save_versions CASCADE;
-DROP TABLE IF EXISTS game_paths CASCADE;
-DROP TABLE IF EXISTS games CASCADE;
-DROP TABLE IF EXISTS devices CASCADE;
-
-DROP FUNCTION IF EXISTS update_updated_at CASCADE;
-DROP FUNCTION IF EXISTS cleanup_old_versions CASCADE;
-DROP FUNCTION IF EXISTS set_latest_version CASCADE;
-DROP FUNCTION IF EXISTS get_next_version CASCADE;
-```

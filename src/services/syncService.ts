@@ -8,7 +8,7 @@
 import { supabase } from '@/lib/supabase';
 import { syncGame, restoreGame, type AuthConfig } from '@/lib/tauri-games';
 import { useAuthStore } from '@/stores/authStore';
-import { useGamesStore, type Game } from '@/stores/gamesStore';
+import { useGamesStore } from '@/stores/gamesStore';
 import { ensureCloudGameId } from '@/lib/cloudSync';
 import { registerCurrentDevice } from '@/lib/devices';
 
@@ -44,7 +44,8 @@ export type ProgressCallback = (progress: number, message: string) => void;
  */
 export async function executeSync(
   gameId: string,
-  onProgress?: ProgressCallback
+  onProgress?: ProgressCallback,
+  expectedUserId?: string
 ): Promise<SyncResult> {
   // const startedAt = performance.now(); // Rust handles timing now
 
@@ -57,7 +58,8 @@ export async function executeSync(
       data: { session },
     } = await supabase.auth.getSession();
 
-    if (!user || !session) {
+    if (!user || session?.user.id !== user.id ||
+        (expectedUserId && expectedUserId !== user.id)) {
       return { success: false, message: 'User not authenticated' };
     }
 
@@ -101,8 +103,8 @@ export async function executeSync(
       cloudGameId: result.cloud_game_id,
       deviceId: result.device_id,
     };
-  } catch (error: any) {
-    return { success: false, message: error.message || 'Sync failed' };
+  } catch (error) {
+    return { success: false, message: getErrorMessage(error, 'Sync failed') };
   }
 }
 
@@ -144,7 +146,7 @@ export async function executeRestore(
 
     // 1. Determine download path
     const downloadPath =
-      options.filePath || (await findLatestBackupPath(user.id, game, gameId));
+      options.filePath || (await findLatestBackupPath(user.id, cloudGameId, game.slug, gameId));
     if (!downloadPath) {
       return { success: false, message: 'No backups found for this game' };
     }
@@ -181,8 +183,8 @@ export async function executeRestore(
       cloudGameId,
       deviceId: cloudDeviceId,
     };
-  } catch (error: any) {
-    return { success: false, message: error.message || 'Restore failed' };
+  } catch (error) {
+    return { success: false, message: getErrorMessage(error, 'Restore failed') };
   }
 }
 
@@ -208,28 +210,37 @@ async function blobToBase64(blob: Blob): Promise<string> {
 
 async function findLatestBackupPath(
   userId: string,
-  game: Game,
+  cloudGameId: string,
+  gameSlug: string,
   gameId: string
 ): Promise<string | null> {
-  const listFolder = async (prefix: string) => {
-    return await supabase.storage.from('saves').list(prefix, {
+  const { data, error } = await supabase
+    .from('save_versions')
+    .select('file_path')
+    .eq('game_id', cloudGameId)
+    .order('is_latest', { ascending: false, nullsFirst: false })
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle<{ file_path: string }>();
+  if (error) throw error;
+  if (data) return data.file_path;
+
+  // Older clients may have uploaded an archive without recording its metadata.
+  for (const folder of new Set([gameSlug, gameId])) {
+    const prefix = `${userId}/${folder}`;
+    const { data: files, error: listError } = await supabase.storage.from('saves').list(prefix, {
       limit: 1,
-      sortBy: { column: 'name', order: 'desc' },
+      sortBy: { column: 'created_at', order: 'desc' },
     });
-  };
-
-  // Prefer slug-based folder, fallback to legacy gameId folder
-  let folderPrefix = `${userId}/${game.slug}`;
-  let { data: files, error: listError } = await listFolder(folderPrefix);
-
-  if (!listError && (!files || files.length === 0)) {
-    folderPrefix = `${userId}/${gameId}`;
-    ({ data: files, error: listError } = await listFolder(folderPrefix));
+    if (listError) throw listError;
+    if (files?.length) return `${prefix}/${files[0].name}`;
   }
+  return null;
+}
 
-  if (listError || !files || files.length === 0) {
-    return null;
-  }
-
-  return `${folderPrefix}/${files[0].name}`;
+function getErrorMessage(error: unknown, fallback: string): string {
+  if (typeof error === 'string') return error;
+  if (error && typeof error === 'object' && 'message' in error &&
+      typeof error.message === 'string') return error.message;
+  return fallback;
 }

@@ -13,27 +13,26 @@ O projeto atingiu o status de **MVP Funcional**, mas com pontos de atenção na 
 | **Frontend** | ✅ Estável | UI moderna (HeroUI v3), Estado reativo (Zustand). |
 | **Backend (Rust)** | ✅ Estável | Operações de arquivo, Watcher e SQLite funcionais. |
 | **Nuvem (Supabase)** | ✅ Estável | Auth, DB e Storage integrados e seguros (RLS). |
-| **Arquitetura Sync** | ⚠️ Atenção | Dependência do Frontend para execução (risco de interrupção). |
-| **Offline First** | 🚧 Parcial | Cache local funciona, mas fila de sync (`sync_queue`) está inativa. |
+| **Arquitetura Sync** | Em estabilização | O frontend usa a sessão para disparar operações. O Rust comprime, calcula o hash e envia os backups. |
+| **Offline First** | Parcial | O SQLite mantém os backups automáticos pendentes por conta e jogo. |
 
 ---
 
 ## ⚠️ Dívida Técnica e Pontos de Atenção
 
-### 1. Robustez da Sincronização (Risco Alto)
-*   **Problema**: A orquestração do sync é feita no Frontend (`syncStore.ts`).
-*   **Risco**: Se o usuário fechar o jogo e imediatamente fechar o app Sync Saves (antes do debounce de 5s), **o backup não será feito**.
-*   **Ideal**: O Backend (Rust) deveria gerenciar a fila de upload e garantir o envio em background, independente da UI estar renderizada.
+### 1. Robustez da sincronização
+
+O aplicativo enfileira a alteração antes do debounce. Se for fechado depois disso, o backup fica pendente até a próxima sessão da mesma conta. O aplicativo precisa estar aberto e autenticado para detectar e enfileirar alterações.
 
 ### 2. Parâmetros "Hardcoded" (Magic Numbers)
 Existem intervalos fixos no código que podem afetar a experiência do usuário:
-*   **Watcher Lag (10s)**: O sistema leva até 10 segundos para começar a monitorar um jogo recém-adicionado (`watcher.rs`).
+*   A lista de caminhos monitorados é atualizada a cada dois segundos. Os eventos já monitorados são processados continuamente.
 *   **Sync Debounce (5s)**: O sistema espera 5 segundos de inatividade no arquivo antes de iniciar o upload.
-*   **Cooldown (30s)**: Bloqueia novos syncs automáticos por 30 segundos após um sucesso.
+*   As alterações recebidas durante os 30 segundos de cooldown ficam agendadas para o fim do intervalo.
 
-### 3. Fila Desconectada (Sync Queue)
-*   A tabela `sync_queue` existe no SQLite local, mas **não há lógica implementada** para popular ou processar essa fila.
-*   Se a internet cair, o sync falha e não é retentado automaticamente quando a conexão voltar.
+### 3. Fila de backups
+
+O aplicativo consulta a `sync_queue` no início da sessão e a cada minuto. Uma falha mantém o backup pendente. Um upload confirmado ou um resultado de conteúdo inalterado conclui o item.
 
 ### 4. Deep Link em Desenvolvimento
 *   O redirecionamento pós-login (`sync-saves://`) funciona em produção, mas falha no ambiente de desenvolvimento Windows (`npm run tauri:dev`) devido à ausência de registro no Windows Registry sem o instalador.
@@ -71,7 +70,5 @@ Existem intervalos fixos no código que podem afetar a experiência do usuário:
 
 ## 📅 Próximos Passos Recomendados
 
-1.  **Mover Lógica de Sync para Rust**: Migrar a lógica de `sha256 -> zip -> upload` para o backend Rust para desacoplar da UI.
-2.  **Ativar Sync Queue**: Implementar retry automático para falhas de rede.
-3.  **Configuração Dinâmica**: Permitir que o usuário configure os tempos de debounce e cooldown nas configurações globais.
-4.  **Refinamento de Performance**: Otimizar o carregamento de imagens grandes da Steam (caching local).
+1. Permitir que o usuário configure os tempos de debounce e cooldown nas configurações globais.
+2. Otimizar o carregamento de imagens grandes da Steam com cache local.

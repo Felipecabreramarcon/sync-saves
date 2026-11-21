@@ -10,10 +10,10 @@ Guia completo para configurar o ambiente de desenvolvimento do Sync Saves.
 
 | Requisito | Versão Mínima | Verificar |
 |-----------|---------------|-----------|
-| Node.js | 18.0+ | `node --version` |
+| Node.js | 22 LTS | `node --version` |
 | pnpm | 8.0+ | `pnpm --version` |
-| Rust | 1.70+ | `rustc --version` |
-| Cargo | 1.70+ | `cargo --version` |
+| Rust | stable | `rustc --version` |
+| Cargo | stable | `cargo --version` |
 
 ### Windows (Adicional)
 
@@ -56,7 +56,7 @@ cd sync-saves
 
 ```bash
 # Instalar dependências do frontend
-pnpm install
+pnpm install --frozen-lockfile
 
 # Verificar se Tauri CLI está instalado
 pnpm tauri --version
@@ -88,9 +88,9 @@ pnpm tauri --version
 
 #### 3.3 Executar Migrations
 
-1. No Supabase, vá em **SQL Editor**
-2. Execute o conteúdo de `docs/DATABASE.md` (seções de CREATE TABLE)
-3. Ou use a Supabase CLI:
+Em um projeto novo, aplique `001_initial_schema.sql` e `002_atomic_save_versions.sql` na ordem. O primeiro arquivo também cria o bucket privado e as políticas de acesso. Em um projeto com o schema inicial já instalado, aplique apenas a migração `002` antes de distribuir o cliente atualizado. Ela corrige os marcadores existentes e passa a atualizar a versão mais recente de forma atômica.
+
+Execute os arquivos pelo **SQL Editor** ou use a Supabase CLI com o histórico de migrações do projeto já configurado.
 
 ```bash
 # Instalar CLI
@@ -106,13 +106,9 @@ supabase link --project-ref SEU_PROJECT_REF
 supabase db push
 ```
 
-#### 3.4 Configurar Storage
+#### 3.4 Verificar o Storage
 
-1. No Supabase, vá em **Storage**
-2. Clique **New bucket**
-   - Name: `saves`
-   - Public: **OFF**
-3. Em **Policies**, adicione as policies do `docs/DATABASE.md`
+No Supabase, confirme que o bucket `saves` está privado e que as políticas limitam o acesso aos arquivos de cada usuário.
 
 ### 4. Variáveis de Ambiente
 

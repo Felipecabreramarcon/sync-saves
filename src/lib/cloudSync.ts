@@ -99,13 +99,6 @@ export async function createSaveVersion(params: {
   checksum: string
   file_modified_at?: string
 }) {
-  // unset previous latest
-  await (supabase
-    .from('save_versions') as any)
-    .update({ is_latest: false })
-    .eq('game_id', params.cloudGameId)
-    .eq('is_latest', true)
-
   const res = await (supabase
     .from('save_versions') as any)
     .insert({

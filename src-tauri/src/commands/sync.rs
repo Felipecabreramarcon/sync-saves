@@ -5,8 +5,6 @@ use reqwest::header::{CONTENT_TYPE, AUTHORIZATION};
 use reqwest::multipart;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::fs;
-use std::io::Read;
 use std::path::Path;
 use sysinfo::System;
 use tauri::{command, AppHandle};
@@ -77,28 +75,14 @@ pub async fn sync_game(
     }
 
     // 2. Compress
-    let dst_path = compression::get_temp_zip_path(&slug);
-    compression::compress_path(src_path, &dst_path)
-        .map_err(|e| format!("Compression failed: {}", e))?;
+    let file_content = compression::compress_path(src_path).map_err(|e| e.to_string())?;
+    let checksum = hex::encode(Sha256::digest(&file_content));
+    let file_size = file_content.len() as u64;
 
-    // 3. Calculate Checksum
-    let mut file = fs::File::open(&dst_path).map_err(|e| e.to_string())?;
-    let mut hasher = Sha256::new();
-    let mut buffer = [0; 8192];
-    loop {
-        let count = file.read(&mut buffer).map_err(|e| e.to_string())?;
-        if count == 0 {
-            break;
-        }
-        hasher.update(&buffer[..count]);
-    }
-    let checksum = hex::encode(hasher.finalize());
-    let file_size = file.metadata().map_err(|e| e.to_string())?.len(); // Get size
-
-    // Drop file handle to allow reading later if needed (though we just read it)
-    drop(file);
-
-    let client = reqwest::Client::new();
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(60))
+        .build()
+        .map_err(|error| error.to_string())?;
     let headers = construct_headers(&auth.key, &auth.token);
 
     // 4. Ensure Device Exists (Register Device)
@@ -121,7 +105,6 @@ pub async fn sync_game(
     
     if let Some(latest) = latest_checksum {
         if latest == checksum {
-            let _ = fs::remove_file(&dst_path);
             return Ok(SyncResult {
                 success: true,
                 message: "Content unchanged, sync skipped".to_string(),
@@ -140,10 +123,6 @@ pub async fn sync_game(
     let version_id = Uuid::new_v4().to_string();
     let storage_path = format!("{}/{}/{}.zip", auth.user_id, slug, version_id);
 
-    // Re-open file for upload body
-    // reqwest multipart file from path
-    let file_content = fs::read(&dst_path).map_err(|e| format!("Failed to read zip for upload: {}", e))?;
-    
     let part = multipart::Part::bytes(file_content)
         .file_name(format!("{}.zip", version_id))
         .mime_str("application/zip")
@@ -166,9 +145,6 @@ pub async fn sync_game(
 
     // 9. Create Save Version Record
     create_save_version(&client, &auth, &version_id, &cloud_game_id, &device_id, &storage_path, file_size, &checksum).await?;
-
-    // 10. Clean up
-    let _ = fs::remove_file(&dst_path);
 
     Ok(SyncResult {
         success: true,
@@ -206,12 +182,11 @@ async fn ensure_device(client: &reqwest::Client, auth: &AuthConfig, machine_id: 
     // Actually, to fully match devices.ts, we should UPSERT to handle name changes.
     // Using POST with Prefer: resolution=merge-duplicates on user_id, machine_id constraint
     
-    let create_url = format!("{}/rest/v1/devices", auth.url);
+    let create_url = format!("{}/rest/v1/devices?on_conflict=user_id,machine_id", auth.url);
     let body = serde_json::json!({
         "user_id": auth.user_id,
         "machine_id": machine_id,
         "name": device_name,
-        "type": "desktop",
         "os": std::env::consts::OS
     });
 
@@ -236,7 +211,7 @@ async fn ensure_cloud_game(client: &reqwest::Client, auth: &AuthConfig, name: &s
     }
 
     // Create game
-    let create_url = format!("{}/rest/v1/games", auth.url);
+    let create_url = format!("{}/rest/v1/games?on_conflict=user_id,slug", auth.url);
     let body = serde_json::json!({
         "user_id": auth.user_id,
         "name": name,
@@ -246,7 +221,7 @@ async fn ensure_cloud_game(client: &reqwest::Client, auth: &AuthConfig, name: &s
 
     let res = client.post(&create_url)
         .headers(construct_headers(&auth.key, &auth.token))
-        .header("Prefer", "return=representation")
+        .header("Prefer", "return=representation,resolution=merge-duplicates")
         .header(CONTENT_TYPE, "application/json")
         .json(&body)
         .send().await.map_err(|e| e.to_string())?;
@@ -256,7 +231,7 @@ async fn ensure_cloud_game(client: &reqwest::Client, auth: &AuthConfig, name: &s
 }
 
 async fn upsert_game_path(client: &reqwest::Client, auth: &AuthConfig, cloud_game_id: &str, device_id: &str, local_path: &str, sync_enabled: bool) -> Result<(), String> {
-    let url = format!("{}/rest/v1/game_paths", auth.url);
+    let url = format!("{}/rest/v1/game_paths?on_conflict=game_id,device_id", auth.url);
     let body = serde_json::json!({
         "game_id": cloud_game_id,
         "device_id": device_id,
@@ -286,15 +261,7 @@ async fn get_latest_checksum(client: &reqwest::Client, auth: &AuthConfig, cloud_
 }
 
 async fn create_save_version(client: &reqwest::Client, auth: &AuthConfig, id: &str, game_id: &str, device_id: &str, file_path: &str, file_size: u64, checksum: &str) -> Result<(), String> {
-    // Unset previous latest
-    let update_url = format!("{}/rest/v1/save_versions?game_id=eq.{}&is_latest=eq.true", auth.url, game_id);
-    let _ = client.patch(&update_url)
-        .headers(construct_headers(&auth.key, &auth.token))
-        .header(CONTENT_TYPE, "application/json")
-        .json(&serde_json::json!({ "is_latest": false }))
-        .send().await;
-
-    // Create new
+    // The database trigger switches the latest flag in the same transaction.
     let create_url = format!("{}/rest/v1/save_versions", auth.url);
     let body = serde_json::json!({
         "id": id,
@@ -323,24 +290,61 @@ async fn create_save_version(client: &reqwest::Client, auth: &AuthConfig, id: &s
 pub fn restore_game(app: AppHandle, game_id: String, base64_data: String) -> Result<bool, String> {
     let conn = db::get_connection(&app).map_err(|e| e.to_string())?;
 
-    let mut stmt = conn
-        .prepare("SELECT slug, local_path FROM games_cache WHERE id = ?1")
+    let local_path: String = conn
+        .query_row("SELECT local_path FROM games_cache WHERE id = ?1", [game_id], |row| row.get(0))
         .map_err(|e| e.to_string())?;
-
-    let (slug, local_path): (String, String) = stmt
-        .query_row([game_id], |row| Ok((row.get(0)?, row.get(1)?)))
-        .map_err(|e| e.to_string())?;
-
     let bytes = general_purpose::STANDARD
         .decode(base64_data)
         .map_err(|e| e.to_string())?;
-    let temp_zip = compression::get_temp_zip_path(&format!("{}_restore", slug));
-    fs::write(&temp_zip, bytes).map_err(|e| e.to_string())?;
-
-    let target = Path::new(&local_path);
-    extraction::extract_zip(&temp_zip, target).map_err(|e| e.to_string())?;
-
-    let _ = fs::remove_file(&temp_zip);
+    extraction::restore_zip(&bytes, Path::new(&local_path)).map_err(|e| e.to_string())?;
 
     Ok(true)
+}
+
+#[command]
+pub fn queue_auto_backup(app: AppHandle, user_id: String, game_id: String) -> Result<i64, String> {
+    let mut conn = db::get_connection(&app).map_err(|error| error.to_string())?;
+    let transaction = conn
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|error| error.to_string())?;
+    transaction
+        .execute(
+            "DELETE FROM sync_queue WHERE user_id = ?1 AND game_id = ?2 AND action = 'upload'",
+            [&user_id, &game_id],
+        )
+        .map_err(|error| error.to_string())?;
+    transaction
+        .execute(
+            "INSERT INTO sync_queue (user_id, game_id, action) VALUES (?1, ?2, 'upload')",
+            [&user_id, &game_id],
+        )
+        .map_err(|error| error.to_string())?;
+    let id = transaction.last_insert_rowid();
+    transaction.commit().map_err(|error| error.to_string())?;
+    Ok(id)
+}
+
+#[command]
+pub fn get_pending_auto_backups(app: AppHandle, user_id: String) -> Result<Vec<(i64, String)>, String> {
+    let conn = db::get_connection(&app).map_err(|error| error.to_string())?;
+    let mut query = conn
+        .prepare(
+            "SELECT queue.id, queue.game_id FROM sync_queue AS queue
+             JOIN games_cache AS game ON game.id = queue.game_id
+             WHERE queue.user_id = ?1 AND queue.action = 'upload' AND queue.status = 'pending'
+               AND game.sync_enabled = 1 ORDER BY queue.id",
+        )
+        .map_err(|error| error.to_string())?;
+    let jobs = query
+        .query_map([user_id], |row| Ok((row.get(0)?, row.get(1)?)))
+        .map_err(|error| error.to_string())?;
+    jobs.collect::<rusqlite::Result<Vec<_>>>().map_err(|error| error.to_string())
+}
+
+#[command]
+pub fn complete_auto_backup(app: AppHandle, user_id: String, id: i64) -> Result<(), String> {
+    let conn = db::get_connection(&app).map_err(|error| error.to_string())?;
+    conn.execute("DELETE FROM sync_queue WHERE id = ?1 AND user_id = ?2", rusqlite::params![id, user_id])
+        .map_err(|error| error.to_string())?;
+    Ok(())
 }

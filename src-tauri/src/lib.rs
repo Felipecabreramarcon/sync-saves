@@ -92,6 +92,9 @@ pub fn run() {
             crate::commands::pcgw::pcgw_get_save_locations,
             crate::commands::sync::sync_game,
             crate::commands::sync::restore_game,
+            crate::commands::sync::queue_auto_backup,
+            crate::commands::sync::get_pending_auto_backups,
+            crate::commands::sync::complete_auto_backup,
             crate::commands::steam::steam_search_games,
         ])
         .run(tauri::generate_context!())

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import { useAuthSession } from '../useAuthSession';
 import { useAuthStore } from '@/stores/authStore';
@@ -33,8 +33,6 @@ vi.mock('@/stores/authStore', async () => {
 });
 
 describe('useAuthSession', () => {
-  const originalLocation = window.location;
-
   beforeEach(() => {
     vi.clearAllMocks();
     // Default store mock behavior
@@ -51,10 +49,6 @@ describe('useAuthSession', () => {
       setUser: mockSetUser,
       loadActivities: vi.fn(),
     });
-  });
-
-  afterEach(() => {
-    window.location = originalLocation;
   });
 
   it('should check session on mount and set user if exists', async () => {

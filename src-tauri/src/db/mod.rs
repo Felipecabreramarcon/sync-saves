@@ -91,6 +91,7 @@ fn create_tables(conn: &Connection) -> Result<()> {
         "CREATE TABLE IF NOT EXISTS sync_queue (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             game_id TEXT NOT NULL,
+            user_id TEXT,
             action TEXT NOT NULL, -- 'upload' or 'download'
             status TEXT DEFAULT 'pending', -- 'pending', 'processing', 'failed'
             file_path TEXT,
@@ -101,6 +102,14 @@ fn create_tables(conn: &Connection) -> Result<()> {
         )",
         [],
     )?;
+    let has_queue_owner = conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM pragma_table_info('sync_queue') WHERE name = 'user_id')",
+        [],
+        |row| row.get::<_, bool>(0),
+    )?;
+    if !has_queue_owner {
+        conn.execute("ALTER TABLE sync_queue ADD COLUMN user_id TEXT", [])?;
+    }
 
     Ok(())
 }

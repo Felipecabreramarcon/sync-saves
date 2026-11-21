@@ -2,7 +2,7 @@
 
 > Sistema multiplataforma para sincronização automática de saves de jogos na nuvem
 
-[![Tauri](https://img.shields.io/badge/Tauri-2.5-blue?logo=tauri)](https://tauri.app/)
+[![Tauri](https://img.shields.io/badge/Tauri-2.12-blue?logo=tauri)](https://tauri.app/)
 [![React](https://img.shields.io/badge/React-19-blue?logo=react)](https://reactjs.org/)
 [![Supabase](https://img.shields.io/badge/Supabase-Backend-green?logo=supabase)](https://supabase.com/)
 [![License](https://img.shields.io/badge/License-MIT-yellow)](LICENSE)
@@ -81,7 +81,7 @@ O Sync Saves monitora as pastas de saves dos seus jogos e sincroniza automaticam
 
 | Tecnologia | Uso |
 |------------|-----|
-| [Tauri 2.5](https://tauri.app/) | Framework desktop (Rust) |
+| [Tauri 2.12](https://tauri.app/) | Framework desktop (Rust) |
 | [React 19](https://reactjs.org/) | UI Library |
 | [TypeScript 5.7](https://www.typescriptlang.org/) | Tipagem estática |
 | [HeroUI v3 Beta](https://heroui.com/) | Componentes UI |
@@ -122,8 +122,8 @@ O Sync Saves monitora as pastas de saves dos seus jogos e sincroniza automaticam
 
 ### Pré-requisitos
 
-- Node.js 18+
-- Rust 1.70+
+- Node.js 22 LTS
+- Rust stable
 - pnpm (recomendado) ou npm
 
 ### Desenvolvimento
@@ -134,9 +134,9 @@ git clone https://github.com/seu-usuario/sync-saves.git
 cd sync-saves
 
 # Instale as dependências (pnpm recomendado)
-pnpm install
+pnpm install --frozen-lockfile
 # ou use npm
-npm install
+npm ci
 
 # Configure as variáveis de ambiente
 cp .env.example .env
@@ -164,9 +164,8 @@ Os instaladores serão gerados em `src-tauri/target/release/bundle/`
 
 1. Crie uma conta no [Supabase](https://supabase.com/)
 2. Crie um novo projeto
-3. Execute o schema SQL (ver `docs/DATABASE.md`)
-4. Configure o Storage bucket
-5. Habilite Google OAuth nas configurações de Auth
+3. Aplique as migrações em `supabase/migrations/` na ordem indicada no [guia de configuração](docs/SETUP.md)
+4. Habilite Google OAuth nas configurações de Auth
 
 ### 2. Variáveis de Ambiente
 
@@ -239,7 +238,7 @@ Quando você adiciona o Silksong como jogo no Sync Saves, o card do jogo pode ex
 ### Fase 1 - MVP ✅
 - [x] Definição da arquitetura
 - [x] Documentação do projeto
-- [x] Setup do projeto Tauri 2.5 + React 19
+- [x] Setup do projeto Tauri 2.12 + React 19
 - [x] Integração com Supabase (Auth, DB, Storage)
 - [x] UI Fluida e Moderna (HeroUI v3 + Glassmorphism)
 - [x] Lógica de sincronização e File Watcher em tempo real
@@ -254,8 +253,8 @@ Quando você adiciona o Silksong como jogo no Sync Saves, o card do jogo pode ex
 - [x] Timeline de atividades (Logs)
 
 ### Fase 2 - Estabilização 🚧
-- [ ] Migrar lógica de sync para backend Rust
-- [ ] Ativar sync queue para retry automático
+- [x] Executar compressão, cálculo de hash e upload em Rust
+- [x] Persistir backups automáticos pendentes no SQLite e tentar novamente
 - [ ] Event-driven file watcher (eliminar polling)
 - [ ] Parâmetros configuráveis (debounce, cooldown)
 - [ ] Testes de integração
@@ -277,8 +276,9 @@ Quando você adiciona o Silksong como jogo no Sync Saves, o card do jogo pode ex
 
 ### Arquitetura Atual
 
-- **Sync Frontend-Dependent**: A orquestração do sync acontece no frontend. Se o app for fechado imediatamente após fechar o jogo, o backup pode não ser realizado. ([PROGRESS.md](docs/PROGRESS.md) detalha isso)
-- **File Watcher Polling**: O sistema leva até 10 segundos para começar a monitorar jogos recém-adicionados
+- O **backup automático** depende de uma sessão aberta para detectar e enfileirar alterações. Os backups já enfileirados são retomados na próxima sessão da mesma conta.
+- A **restauração** prepara o save em uma pasta temporária ao lado do destino. Se o processo for interrompido durante a troca, o save original pode ser recuperado na subpasta `original` de `.sync-saves-restore-*`.
+- O **file watcher** processa continuamente os eventos do sistema de arquivos. A lista de pastas e arquivos monitorados é atualizada a cada dois segundos.
 - **Conflitos**: Lógica atual é "Last Write Wins". Dispositivos offline podem sobrescrever progresso sem aviso
 - **Deep Linking Dev Mode**: O protocolo `sync-saves://` requer build de produção no Windows (não funciona em `tauri dev`)
 

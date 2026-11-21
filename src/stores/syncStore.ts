@@ -19,15 +19,18 @@ interface SyncState {
   setProgress: (progress: number) => void;
   setMessage: (message: string) => void;
   setBackendConnected: (connected: boolean) => void;
-  performSync: (gameId: string, options?: { force?: boolean }) => Promise<void>;
+  performSync: (gameId: string, options?: { force?: boolean; userId?: string }) => Promise<SyncResult | undefined>;
   performRestore: (
     gameId: string,
     options?: { filePath?: string }
   ) => Promise<void>;
 }
 
-// Map to store timeout IDs for debouncing per game
-const syncDebounceTimers: Record<string, ReturnType<typeof setTimeout>> = {};
+const scheduledSyncs = new Map<string, {
+  timer: ReturnType<typeof setTimeout>;
+  cancel: () => void;
+}>();
+const runningSyncs = new Map<string, Promise<SyncResult>>();
 
 // Constants
 const SYNC_COOLDOWN_MS = 30000; // 30 seconds
@@ -46,40 +49,48 @@ export const useSyncStore = create<SyncState>()((set, get) => ({
   setBackendConnected: (isBackendConnected) => set({ isBackendConnected }),
 
   performSync: async (gameId: string, options = {}) => {
-    // Clear any existing debounce timer for this game
-    if (syncDebounceTimers[gameId]) {
-      clearTimeout(syncDebounceTimers[gameId]);
-      delete syncDebounceTimers[gameId];
+    const scheduled = scheduledSyncs.get(gameId);
+    if (scheduled) {
+      clearTimeout(scheduled.timer);
+      scheduled.cancel();
+      scheduledSyncs.delete(gameId);
     }
 
-    const executeSyncWithState = async () => {
-      // Cooldown Check
-      const lastSync = get().syncCooldowns[gameId] || 0;
-      const nowTs = Date.now();
-      if (!options.force && nowTs - lastSync < SYNC_COOLDOWN_MS) {
-        console.log(`Sync for ${gameId} skipped (cooldown active)`);
-        return;
-      }
+    const runSync = () => {
+      const running = runningSyncs.get(gameId);
+      if (running) return running;
 
-      set({ status: 'syncing', progress: 0, message: 'Starting sync...' });
-
-      const result = await executeSync(gameId, (progress, message) => {
-        set({ progress, message });
-      });
-
-      await handleSyncResult(gameId, result, set);
+      const operation = (async () => {
+        set({ status: 'syncing', progress: 0, message: 'Starting sync...' });
+        const result = await executeSync(gameId, (progress, message) => {
+          set({ progress, message });
+        }, options.userId);
+        await handleSyncResult(gameId, result, set);
+        return result;
+      })().finally(() => runningSyncs.delete(gameId));
+      runningSyncs.set(gameId, operation);
+      return operation;
     };
 
-    if (options.force) {
-      await executeSyncWithState();
-    } else {
-      // Debounce: Wait before syncing
-      set({ message: 'Sync scheduled...' });
-      syncDebounceTimers[gameId] = setTimeout(
-        executeSyncWithState,
-        SYNC_DEBOUNCE_MS
-      );
-    }
+    if (options.force) return runSync();
+
+    const lastSync = get().syncCooldowns[gameId] ?? 0;
+    const delay = Math.max(SYNC_DEBOUNCE_MS, lastSync + SYNC_COOLDOWN_MS - Date.now());
+    set({ message: 'Sync scheduled...' });
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(async () => {
+        try {
+          await runningSyncs.get(gameId);
+          if (scheduledSyncs.get(gameId)?.timer !== timer) return;
+          scheduledSyncs.delete(gameId);
+          resolve(await runSync());
+        } catch (error) {
+          if (scheduledSyncs.get(gameId)?.timer === timer) scheduledSyncs.delete(gameId);
+          reject(error);
+        }
+      }, delay);
+      scheduledSyncs.set(gameId, { timer, cancel: () => resolve(undefined) });
+    });
   },
 
   performRestore: async (gameId: string, options = {}) => {
